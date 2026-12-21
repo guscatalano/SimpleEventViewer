@@ -190,4 +190,13 @@ public class FilterEventsTests
         var result = EventFilter.Apply(Array.Empty<EventLogEntry>());
         Assert.Empty(result);
     }
+
+    [Fact]
+    public void Apply_QuickFindEventId_ReturnsMatchingId()
+    {
+        var events = new[] { MakeEntry(7036, message: "a"), MakeEntry(1000, message: "b") };
+        var result = EventFilter.Apply(events, null, null, null, null, null, null, null, null, null, null, quickFind: "7036");
+        Assert.Single(result);
+        Assert.Equal(7036, result[0].Id);
+    }
 }

@@ -61,7 +61,8 @@ public static class EventFilter
             if (string.IsNullOrEmpty(quickFind)) return true;
             return e.Message.Contains(quickFind, StringComparison.OrdinalIgnoreCase)
                 || e.ProviderName.Contains(quickFind, StringComparison.OrdinalIgnoreCase)
-                || e.LevelName.Contains(quickFind, StringComparison.OrdinalIgnoreCase);
+                || e.LevelName.Contains(quickFind, StringComparison.OrdinalIgnoreCase)
+                || e.Id.ToString() == quickFind.Trim();
         }
 
         return events.Where(e =>

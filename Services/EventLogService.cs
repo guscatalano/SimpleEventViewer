@@ -73,17 +73,100 @@ public class EventLogService
     public event Action<List<EventLogEntry>>? OnEventBatchLoaded;
     public event Action? OnLoadComplete;
 
+    /// <summary>The standard Windows logs, always read first when loading live events.</summary>
+    public static readonly string[] StandardLogNames = { "Application", "System", "Security", "Setup" };
+
+    /// <summary>
+    /// Standard logs that could not be read on the last load (e.g. Security without
+    /// administrator rights). Empty when every standard log was read.
+    /// </summary>
+    public IReadOnlyList<string> SkippedLogs { get; private set; } = Array.Empty<string>();
+
+    /// <summary>
+    /// Every log on this machine that holds events: the standard logs first, then
+    /// all other logs (Microsoft-Windows-*/Operational, PowerShell, etc.) that are
+    /// non-empty. Analytic/debug logs and logs we can't open are left out.
+    /// </summary>
+    public static List<string> GetLiveLogNames()
+    {
+        var names = new List<string>(StandardLogNames);
+        var session = EventLogSession.GlobalSession;
+        IEnumerable<string> all;
+        try { all = session.GetLogNames(); }
+        catch { return names; }
+
+        foreach (var name in all.OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+        {
+            if (StandardLogNames.Contains(name, StringComparer.OrdinalIgnoreCase)) continue;
+            try
+            {
+                if ((session.GetLogInformation(name, PathType.LogName).RecordCount ?? 0) == 0) continue;
+                using var config = new EventLogConfiguration(name, session);
+                if (config.LogType is EventLogType.Administrative or EventLogType.Operational)
+                    names.Add(name);
+            }
+            catch
+            {
+                // Unreadable or vanished log - not worth surfacing.
+            }
+        }
+        return names;
+    }
+
+    /// <summary>
+    /// Reads every live log with the given XPath query, newest first within each
+    /// log. Standard logs that can't be read are reported via <see cref="SkippedLogs"/>;
+    /// failures on other logs are ignored.
+    /// </summary>
+    private IEnumerable<EventRecord> ReadLiveLogs(string xpath, System.Threading.CancellationToken token = default)
+    {
+        var skipped = new List<string>();
+        SkippedLogs = skipped;
+        void Skip(string log)
+        {
+            if (StandardLogNames.Contains(log)) skipped.Add(log);
+        }
+
+        foreach (var logName in GetLiveLogNames())
+        {
+            if (token.IsCancellationRequested) yield break;
+
+            EventLogReader reader;
+            try
+            {
+                reader = new EventLogReader(new EventLogQuery(logName, PathType.LogName, xpath) { ReverseDirection = true });
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or EventLogException)
+            {
+                Skip(logName);
+                continue;
+            }
+
+            using (reader)
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    EventRecord? record;
+                    try { record = reader.ReadEvent(); }
+                    catch (Exception ex) when (ex is UnauthorizedAccessException or EventLogException)
+                    {
+                        Skip(logName);
+                        break;
+                    }
+
+                    if (record == null) break;
+                    yield return record;
+                }
+            }
+        }
+    }
+
     public int CountSystemEvents(TimeSpan? lookback = null, DateTime? start = null, DateTime? end = null)
     {
         var count = 0;
-        var query = new EventLogQuery("Application", PathType.LogName, BuildQuery(lookback, start, end))
+        foreach (var record in ReadLiveLogs(BuildQuery(lookback, start, end)))
         {
-            ReverseDirection = true
-        };
-
-        using var reader = new EventLogReader(query);
-        while (reader.ReadEvent() != null)
-        {
+            record.Dispose();
             count++;
         }
         return count;
@@ -92,21 +175,11 @@ public class EventLogService
     public void AppendOlderSystemLogs(DateTime olderThan, System.Threading.CancellationToken token)
     {
         // Query events older than olderThan, do NOT clear existing data
-        var query = new EventLogQuery("Application", PathType.LogName, BuildQuery(null, null, olderThan))
-        {
-            ReverseDirection = true
-        };
-
-        using var reader = new EventLogReader(query);
-
         const int batchSize = 100;
         var batch = new List<EventLogEntry>(batchSize);
 
-        while (!token.IsCancellationRequested)
+        foreach (var entry in ReadLiveLogs(BuildQuery(null, null, olderThan), token))
         {
-            var entry = reader.ReadEvent();
-            if (entry == null) break;
-
             var logEntry = ConvertToEntry(entry);
             if (logEntry != null)
             {
@@ -142,21 +215,11 @@ public class EventLogService
         _computerCounts.Clear();
         _channelCounts.Clear();
 
-        var query = new EventLogQuery("Application", PathType.LogName, BuildQuery(lookback, start, end))
-        {
-            ReverseDirection = true
-        };
-
-        using var reader = new EventLogReader(query);
-
         const int batchSize = 100;
         var batch = new List<EventLogEntry>(batchSize);
 
-        while (true)
+        foreach (var entry in ReadLiveLogs(BuildQuery(lookback, start, end)))
         {
-            var entry = reader.ReadEvent();
-            if (entry == null) break;
-
             var logEntry = ConvertToEntry(entry);
             if (logEntry != null)
             {

@@ -2,6 +2,20 @@
 
 All notable changes to Simple Event Viewer are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] — 2026-12-20
+
+Live view now covers every event log on the machine, and the app no longer needs .NET installed.
+
+### Added
+- **All system logs**: live loading reads System, Security and Setup as well as Application, plus every non-empty Administrative/Operational log (`Microsoft-Windows-*/Operational`, PowerShell, Defender, …). Use the Channel filter to narrow to one log.
+- Quick-find (Ctrl+F) also matches event IDs.
+
+### Changed
+- The app is now built self-contained: the .NET and Windows App SDK runtimes ship inside the package, so users are no longer prompted to install .NET.
+- If a standard log can't be read (e.g. Security without administrator rights), the status bar says which one was skipped.
+
+### Fixed
+- Live events are re-sorted by time after loading, so events from different logs interleave correctly.
 ## [1.3.0] — 2026-05-16
 
 MCP server gains remote-control tools and learns to coexist with multiple instances.

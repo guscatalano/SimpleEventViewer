@@ -161,13 +161,22 @@ public partial class MainViewModel : ObservableObject
                         _loadedSinceTime = DateTime.MinValue;
                         if (!_isStreaming) _flushTimer?.Stop();
                         UpdateSourceCategories();
-                        StatusMessage = $"All events loaded ({EventLogService.Instance.Events.Count} total)";
+                        ApplyFilters();
+                        StatusMessage = $"All events loaded ({EventLogService.Instance.Events.Count} total)" + SkippedLogsSuffix();
                     }
                 });
             }
             catch (TaskCanceledException) { }
             catch { }
         }, cts.Token);
+    }
+
+    private static string SkippedLogsSuffix()
+    {
+        var skipped = EventLogService.Instance.SkippedLogs;
+        return skipped.Count == 0
+            ? string.Empty
+            : $" ({string.Join(", ", skipped)} skipped - run as administrator to include)";
     }
 
     private void CancelPrefetch()
@@ -616,7 +625,9 @@ public partial class MainViewModel : ObservableObject
                 _flushTimer?.Stop();
                 _hasLoadedData = true;
                 UpdateSourceCategories();
-                StatusMessage = $"Loaded {EventLogService.Instance.Events.Count} events from system";
+                // Logs stream in one after another; re-apply so the list is sorted by time.
+                ApplyFilters();
+                StatusMessage = $"Loaded {EventLogService.Instance.Events.Count} events from system" + SkippedLogsSuffix();
 
                 // Schedule a background prefetch of older events for instant time-range widening later.
                 // Skip if we already have everything (lookback was null = "All time").

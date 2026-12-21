@@ -80,7 +80,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE721;" FontSize="13" VerticalAlignment="Center" Opacity="0.7" />
                     <TextBox x:Name="FindBox" Width="260"
-                             PlaceholderText="Find in message, source, level…"
+                             PlaceholderText="Find in message, source, level, event ID…"
                              Text="{x:Bind ViewModel.QuickFindText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              KeyDown="FindBox_KeyDown" />
                     <Button Click="CloseFindBar_Click" Padding="6"

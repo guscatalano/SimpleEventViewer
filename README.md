@@ -206,7 +206,7 @@ dotnet publish -c Release -p:Platform=x64 -r win-x64 --self-contained true -o pu
 
 Both are uploaded as workflow artifacts. Pushing a `v*` tag also creates a GitHub Release with both installers attached.
 
-Trimming and ReadyToRun are explicitly disabled during the MSIX build (`PublishTrimmed=false`, `PublishReadyToRun=false`) because they require self-contained publishing. The MSIX uses framework-dependent deployment via the Windows App SDK runtime.
+Trimming and ReadyToRun are explicitly disabled during the MSIX build (`PublishTrimmed=false`, `PublishReadyToRun=false`) because they require self-contained publishing. The app is built self-contained (`SelfContained` and `WindowsAppSDKSelfContained` in the `.csproj`), so the .NET and Windows App SDK runtimes ship inside the package and users never need to install .NET.
 
 ## How this was built
 
